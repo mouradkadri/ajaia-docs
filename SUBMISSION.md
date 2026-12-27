@@ -67,7 +67,7 @@ decisions, and how AI supported the work. I'm happy to walk through it live on a
 - Create, rename, edit, delete and reopen documents. Autosave includes a status indicator, retry and Ctrl+S.
 - Rich text: bold, italic, underline, strikethrough, highlight, headings 1–3, bulleted, numbered and check lists, quote, links, alignment, undo/redo.
 - File upload: `.txt`, `.md` and `.docx` (max 2 MB) become new editable documents with their structure kept. Other types are rejected with a clear message.
-- Sharing: an owner shares by email as **Editor** or **Viewer**, and can change the role or revoke access. The dashboard has separate **My documents** and **Shared with me** tabs and role badges. Access is enforced on the server, and users without access get a 404.
+- Sharing: an owner shares by email as **Editor** or **Viewer**, and can change the role or revoke access. The dashboard has separate **Owned by me** and **Shared with me** tabs and role badges. Access is enforced on the server, and users without access get a 404.
 - Persistence in Postgres (Neon). Formatting is stored losslessly as TipTap JSON.
 - Validation with zod on every endpoint, with clear error messages in the UI.
 - Tests: 38 unit tests, 9 Playwright browser tests that click through every flow, and two API smoke scripts (52 checks) run against localhost and the live deployment.
@@ -75,7 +75,7 @@ decisions, and how AI supported the work. I'm happy to walk through it live on a
 **Beyond the brief**
 - **Collaboration:** optimistic concurrency, so a stale save gets a 409 conflict banner with *Use the saved version* or *Keep my edits*, instead of silently overwriting. Presence avatars show who else has the document open. Content refreshes live when someone else saves.
 - **AI writing assistant (Gemini):** improve, fix grammar, shorten, summarize and continue. It runs server-side, only for users who can edit, is rate-limited, and each change can be undone with Ctrl+Z.
-- **Version history:** automatic snapshots (at most one every 5 minutes), manual "Save version", preview, and restore. A restore first saves the current state as a version, so it can be undone. The UI shows "Last edited by".
+- **Version history:** automatic snapshots (at most one every 5 minutes), manual "Save a copy in history", preview, and restore. A restore first saves the current state as a version, so it can be undone. The UI shows "Last edited by".
 - **Export:** Markdown, HTML, and PDF through the browser's print dialog.
 - **UI/UX:** document outline sidebar, word count and reading time, dashboard search and sort, toasts.
 - **Accessibility:** skip link, visible focus rings, ARIA roles and labels, `aria-live` status messages, and `prefers-reduced-motion` support.
