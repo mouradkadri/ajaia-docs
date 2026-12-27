@@ -8,6 +8,7 @@ const summarySelect = {
   title: true,
   updatedAt: true,
   owner: { select: { id: true, name: true, email: true } },
+  lastEditedBy: { select: { id: true, name: true } },
 } as const;
 
 /** Owned documents and documents shared with the caller, newest first. */
@@ -36,7 +37,7 @@ export const POST = handle(async (req: Request) => {
   const userId = await requireUserId();
   const body = createSchema.parse(await req.json().catch(() => ({})));
   const doc = await prisma.document.create({
-    data: { title: body.title ?? "Untitled document", content: body.content ?? EMPTY_DOC, ownerId: userId },
+    data: { title: body.title ?? "Untitled document", content: body.content ?? EMPTY_DOC, ownerId: userId, lastEditedById: userId },
     select: { id: true, title: true },
   });
   return json(doc, 201);

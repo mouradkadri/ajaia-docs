@@ -2,6 +2,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handle, HttpError, json } from "@/lib/http";
 import { loadDocForAction, requireUserId, tiptapDocSchema, titleSchema } from "@/lib/docs";
+import { isStaleWrite } from "@/lib/collab";
+import { maybeAutoSnapshot } from "@/lib/versions";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,25 +17,50 @@ export const GET = handle(async (_req: Request, { params }: Ctx) => {
     content: doc.content,
     updatedAt: doc.updatedAt,
     owner: doc.owner,
+    lastEditedBy: doc.lastEditedBy,
     role,
   });
 });
 
 const patchSchema = z
-  .object({ title: titleSchema.optional(), content: tiptapDocSchema.optional() })
+  .object({
+    title: titleSchema.optional(),
+    content: tiptapDocSchema.optional(),
+    /** updatedAt the client's edits are based on; omit to force-overwrite. */
+    baseUpdatedAt: z.string().datetime().optional(),
+  })
   .refine((b) => b.title !== undefined || b.content !== undefined, "provide title and/or content");
 
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const userId = await requireUserId();
   const { id } = await params;
   const body = patchSchema.parse(await req.json().catch(() => ({})));
-  if (body.content !== undefined) await loadDocForAction(id, userId, "edit");
+  const { doc } = await loadDocForAction(id, userId, body.content !== undefined ? "edit" : "rename");
   if (body.title !== undefined) await loadDocForAction(id, userId, "rename");
-  const updated = await prisma.document.update({
-    where: { id },
-    data: { title: body.title, content: body.content },
-    select: { id: true, title: true, updatedAt: true },
+
+  if (body.content !== undefined) {
+    // Optimistic concurrency: refuse to silently overwrite someone else's newer save.
+    if (isStaleWrite(body.baseUpdatedAt, doc.updatedAt)) {
+      return json(
+        {
+          error: `${doc.lastEditedBy?.name ?? "Someone"} edited this document since you loaded it`,
+          code: "conflict",
+          current: { content: doc.content, title: doc.title, updatedAt: doc.updatedAt, lastEditedBy: doc.lastEditedBy },
+        },
+        409,
+      );
+    }
+    await maybeAutoSnapshot(doc, userId);
+  }
+
+  // Conditional update closes the race between the check above and the write.
+  const where = body.content !== undefined && body.baseUpdatedAt ? { id, updatedAt: doc.updatedAt } : { id };
+  const res = await prisma.document.updateMany({
+    where,
+    data: { title: body.title, content: body.content, lastEditedById: userId },
   });
+  if (res.count === 0) throw new HttpError(409, "This document was just changed by someone else — reload to continue");
+  const updated = await prisma.document.findUniqueOrThrow({ where: { id }, select: { id: true, title: true, updatedAt: true } });
   return json(updated);
 });
 

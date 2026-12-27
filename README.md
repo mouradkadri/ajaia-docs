@@ -3,7 +3,7 @@
 A lightweight collaborative document editor: rich-text editing with autosave, `.txt` / `.md` / `.docx`
 import, and owner / editor / viewer sharing.
 
-**Live demo:** LIVE_URL_PLACEHOLDER
+**Live demo:** https://ajaia-docs-seven-topaz.vercel.app
 
 ## Demo accounts
 
@@ -22,6 +22,9 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
 4. Sign out and sign in as Carol. The document is under **Shared with me** and opens read-only.
 5. As Alice, change Carol's role to **Editor**. Carol can now edit.
 6. Import a file from `samples/` (`proposal.docx`, `meeting-notes.md`, `plain-notes.txt`).
+7. **Collaboration:** open the same doc as Alice in one browser and Bob in a private window. You'll see each other's presence avatars, and saves refresh the other window. If both of you edit at once, the second save shows a conflict banner instead of overwriting.
+8. **AI:** select a paragraph and choose **✨ AI → Improve writing**. Ctrl+Z undoes it.
+9. **History:** open **History** to preview a version and restore it.
 
 ## Features
 
@@ -31,10 +34,20 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
 - **Sharing:** owners share by email with the **Editor** (read + edit + rename) or **Viewer** (read only) role. They can change a role or revoke access. The dashboard separates **My documents** from **Shared with me**, and each document shows a role badge.
 - **Access control:** enforced on the server for every request. A user with no access gets a 404.
 
+### Beyond the brief
+- **Collaboration:** optimistic concurrency. A stale save returns 409 and the UI offers *Load their version* or *Keep mine*. Presence avatars come from a 5 s heartbeat, and the content refreshes live when others save.
+- **AI writing assistant (Google Gemini):** improve, fix grammar, shorten, summarize and continue. It runs server-side with the key never sent to the browser, works only for editors, is rate-limited (20/min per user) and can be undone. If `GEMINI_API_KEY` isn't set, the menu hides itself.
+- **Version history:** automatic snapshots at most every 5 minutes while editing, manual "Save version", preview, and restore. Restore first saves the current state as a version, so it can be undone. The dashboard and editor show who edited last.
+- **More formatting:** checklists, highlight, links, text alignment.
+- **Export:** Markdown, HTML, and PDF through the browser's print dialog (a print stylesheet prints only the page).
+- **UI/UX:** heading outline sidebar, word count and reading time, dashboard search and sort, toasts.
+- **Accessibility:** skip link, focus rings, ARIA roles and labels, live regions, `prefers-reduced-motion`.
+- **Security:** CSP, X-Frame-Options and nosniff headers, login rate limit (10/min per IP), HttpOnly signed session cookie, CI (typecheck, lint, test, build).
+
 ## Tech stack
 
 Next.js 15 (App Router, route handlers) · React 19 · TipTap 3 · Prisma 6 · Postgres (Neon) · zod ·
-jose (JWT session cookie) · mammoth (docx) · marked (md) · Tailwind CSS 4 · Vitest.
+jose (JWT session cookie) · mammoth (docx) · marked (md) · turndown (md export) · Google Gemini REST · Tailwind CSS 4 · Vitest · GitHub Actions.
 
 ## Run locally
 
@@ -43,7 +56,7 @@ does a local Postgres.
 
 ```bash
 npm install
-cp .env.example .env          # then fill in DATABASE_URL, DIRECT_URL, SESSION_SECRET
+cp .env.example .env          # fill in DATABASE_URL, DIRECT_URL, SESSION_SECRET (+ optional GEMINI_API_KEY)
 npx prisma migrate deploy     # create tables
 npm run db:seed               # demo users + welcome doc
 npm run dev                   # http://localhost:3000
@@ -56,7 +69,7 @@ With a local Postgres you can set `DIRECT_URL` to the same value as `DATABASE_UR
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server |
-| `npm test` | Unit tests (Vitest): access policy matrix + import pipeline, including a real .docx |
+| `npm test` | 36 unit tests (Vitest): access policy matrix, import pipeline including a real .docx, conflict, presence and snapshot rules, rate limiter, AI prompt handling |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
 | `npm run build` | Production build (`prisma generate && next build`) |
 | `npm run db:migrate` | Create a new migration in development |
@@ -65,7 +78,7 @@ With a local Postgres you can set `DIRECT_URL` to the same value as `DATABASE_UR
 ## Deployment (Vercel + Neon)
 
 1. Push the repo to GitHub and import it in Vercel.
-2. Set these environment variables: `DATABASE_URL` (Neon pooled URL), `DIRECT_URL` (Neon direct URL) and `SESSION_SECRET`.
+2. Set these environment variables: `DATABASE_URL` (Neon pooled URL), `DIRECT_URL` (Neon direct URL), `SESSION_SECRET`, and optionally `GEMINI_API_KEY` (free key from aistudio.google.com) and `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
 3. Against the production database, run `npx prisma migrate deploy && npm run db:seed` once.
 4. Deploy. The build runs `prisma generate` automatically.
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEditorState, type Editor } from "@tiptap/react";
+import { AiMenu } from "./ai-menu";
 
-export function Toolbar({ editor }: { editor: Editor | null }) {
+export function Toolbar({ editor, docId, extra }: { editor: Editor | null; docId: string; extra?: React.ReactNode }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) =>
@@ -18,6 +19,11 @@ export function Toolbar({ editor }: { editor: Editor | null }) {
             bullet: e.isActive("bulletList"),
             ordered: e.isActive("orderedList"),
             quote: e.isActive("blockquote"),
+            highlight: e.isActive("highlight"),
+            task: e.isActive("taskList"),
+            link: e.isActive("link"),
+            alignCenter: e.isActive({ textAlign: "center" }),
+            alignRight: e.isActive({ textAlign: "right" }),
             canUndo: e.can().undo(),
             canRedo: e.can().redo(),
           }
@@ -66,6 +72,22 @@ export function Toolbar({ editor }: { editor: Editor | null }) {
       <Btn label="Strikethrough" active={state.strike} onClick={() => chain().toggleStrike().run()}>
         <span className="line-through">S</span>
       </Btn>
+      <Btn label="Highlight" active={state.highlight} onClick={() => chain().toggleHighlight().run()}>
+        <span className="rounded-sm bg-yellow-200 px-0.5">H</span>
+      </Btn>
+      <Btn label={state.link ? "Remove link" : "Insert link"} active={state.link} onClick={() => toggleLink(editor)}>
+        🔗
+      </Btn>
+      <Sep />
+      <Btn label="Align left" active={!state.alignCenter && !state.alignRight} onClick={() => chain().setTextAlign("left").run()}>
+        <AlignIcon d="M4 6h16M4 12h10M4 18h14" />
+      </Btn>
+      <Btn label="Align center" active={state.alignCenter} onClick={() => chain().setTextAlign("center").run()}>
+        <AlignIcon d="M4 6h16M7 12h10M5 18h14" />
+      </Btn>
+      <Btn label="Align right" active={state.alignRight} onClick={() => chain().setTextAlign("right").run()}>
+        <AlignIcon d="M4 6h16M10 12h10M6 18h14" />
+      </Btn>
       <Sep />
       <Btn label="Bulleted list" active={state.bullet} onClick={() => chain().toggleBulletList().run()}>
         <ListIcon />
@@ -73,12 +95,18 @@ export function Toolbar({ editor }: { editor: Editor | null }) {
       <Btn label="Numbered list" active={state.ordered} onClick={() => chain().toggleOrderedList().run()}>
         <span className="text-xs font-semibold">1.</span>
       </Btn>
+      <Btn label="Checklist" active={state.task} onClick={() => chain().toggleTaskList().run()}>
+        ☑
+      </Btn>
       <Btn label="Quote" active={state.quote} onClick={() => chain().toggleBlockquote().run()}>
         ❝
       </Btn>
       <Btn label="Clear formatting" onClick={() => chain().unsetAllMarks().clearNodes().run()}>
         <span className="text-xs">Tx</span>
       </Btn>
+      <Sep />
+      <AiMenu editor={editor} docId={docId} />
+      {extra}
     </div>
   );
 }
@@ -125,6 +153,29 @@ function ListIcon() {
       <circle cx="4" cy="6" r="1" fill="currentColor" />
       <circle cx="4" cy="12" r="1" fill="currentColor" />
       <circle cx="4" cy="18" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function toggleLink(editor: Editor) {
+  if (editor.isActive("link")) {
+    editor.chain().focus().extendMarkRange("link").unsetLink().run();
+    return;
+  }
+  const url = window.prompt("Link URL", "https://");
+  if (!url || url === "https://") return;
+  const href = /^(https?:|mailto:)/i.test(url) ? url : `https://${url}`;
+  if (editor.state.selection.empty) {
+    editor.chain().focus().insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+  } else {
+    editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  }
+}
+
+function AlignIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+      <path d={d} />
     </svg>
   );
 }

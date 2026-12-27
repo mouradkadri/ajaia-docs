@@ -9,25 +9,32 @@ datasource db {
 }
 
 model User {
-  id           String          @id @default(cuid())
-  email        String          @unique
+  id           String             @id @default(cuid())
+  email        String             @unique
   name         String
   passwordHash String
-  createdAt    DateTime        @default(now())
+  createdAt    DateTime           @default(now())
   documents    Document[]
   shares       DocumentShare[]
+  edited       Document[]         @relation("LastEditedBy")
+  presence     DocumentPresence[]
+  versions     DocumentVersion[]
 }
 
 model Document {
-  id        String          @id @default(cuid())
-  title     String          @default("Untitled document")
+  id             String             @id @default(cuid())
+  title          String             @default("Untitled document")
   /// TipTap / ProseMirror JSON document
-  content   Json
-  ownerId   String
-  owner     User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  shares    DocumentShare[]
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  content        Json
+  ownerId        String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  lastEditedById String?
+  lastEditedBy   User?              @relation("LastEditedBy", fields: [lastEditedById], references: [id], onDelete: SetNull)
+  shares         DocumentShare[]
+  presence       DocumentPresence[]
+  versions       DocumentVersion[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   @@index([ownerId])
 }
@@ -48,4 +55,31 @@ model DocumentShare {
 
   @@unique([documentId, userId])
   @@index([userId])
+}
+
+/// Heartbeat-based presence: a user is "here" if lastSeen is recent.
+model DocumentPresence {
+  documentId String
+  userId     String
+  lastSeen   DateTime @default(now())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@index([documentId, lastSeen])
+}
+
+/// Point-in-time snapshot of a document (auto, manual, or pre-restore).
+model DocumentVersion {
+  id          String   @id @default(cuid())
+  documentId  String
+  title       String
+  content     Json
+  reason      String   @default("auto")
+  createdById String?
+  createdAt   DateTime @default(now())
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([documentId, createdAt])
 }

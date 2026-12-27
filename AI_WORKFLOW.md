@@ -26,18 +26,28 @@
 - **A `.docx` import bug that the AI-written code missed.** The first import code passed the Markdown tests, but
   a test against a *real* Word file showed that mammoth silently drops underline. I added an explicit
   `styleMap: ["u => u"]`. This is why I insist on testing against real fixtures rather than only synthetic strings.
+- **A retired AI model default.** The Gemini model I first picked (`gemini-2.5-flash`) returned 404 for a new API
+  key. I tested the key with a direct `curl` call before wiring it in, which surfaced this, switched the default to
+  `gemini-3.5-flash-lite`, and made the model configurable through `GEMINI_MODEL`.
+- **An encoding bug from an AI-run script.** One automated edit was written in the Windows code page instead of
+  UTF-8, which broke an em-dash in an API route. `tsc` didn't catch it, but the Next.js compiler did, and so did the
+  smoke test. I repaired the file, scanned every source file for invalid UTF-8, and forced UTF-8 for later scripted edits.
 - **The server-side HTML parser.** I made the import code use `@tiptap/html/server` explicitly instead of relying on
   conditional exports to choose the Node build.
 - **Typing at the DB boundary.** I replaced loose JSON types with a zod schema for the TipTap document, which also
   caps its size at about 1 MB, and cast to Prisma's JSON input type in one place instead of using `any`.
 - **Access semantics.** I made "no access" return 404 instead of 403 so document ids don't leak, and I made one pure
   policy function the only place where permissions are decided.
-- **Scope.** I turned down suggestions to add real-time collaboration and version history. The brief rewards depth
-  over breadth.
+- **Scope.** I shipped and verified the core on the live URL *before* starting any extras. For collaboration I turned
+  down a CRDT (Yjs) build, which needs websockets that don't fit serverless and is a lot of risk in the time left.
+  I chose optimistic concurrency plus polling presence instead: it prevents lost updates, which is the real risk.
 
 ## How I verified correctness, UX and reliability
 
-- **Automated tests (Vitest, 29 tests):** the full permission matrix for owner, editor, viewer and stranger;
+- **API smoke scripts (52 checks)** with curl as three users, run against localhost and the live deployment.
+  They cover auth, CRUD, validation, sharing (403 and 404 paths), import, stale-save 409s, presence, versions and
+  restore, AI permissions, and security headers.
+- **Automated tests (Vitest, 36 tests):** conflict, presence and snapshot rules, the rate limiter and AI prompt handling, plus the full permission matrix for owner, editor, viewer and stranger;
   Markdown → headings, marks and lists; a real `.docx` fixture → headings, bold, italic, underline and lists; raw HTML in
   `.txt` stays literal text; unsupported, empty, oversized and corrupt files are rejected.
 - **Static checks:** `tsc --noEmit`, ESLint and `next build` are clean.

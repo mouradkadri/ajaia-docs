@@ -36,7 +36,16 @@ Postgres (Neon)   User · Document(content JSON) · DocumentShare(role)
    **with the same extension list the editor uses** (`src/lib/editor-extensions.ts`). Anything the
    editor can't render is dropped, so imports can never produce a document the editor can't open.
    Type and size (2 MB) are checked on both the client and the server.
-4. **Shipping a testable build.** It's deployed on Vercel with Neon, and seeded users make the sharing flow
+4. **Collaboration without silent data loss** (beyond the brief). Every content save carries the
+   `updatedAt` it was based on. If the server has moved on, it returns 409 with the current version,
+   and the UI asks the user to *Load their version* or *Keep mine*. A conditional `updateMany` closes
+   the race between the check and the write. A 5 s presence heartbeat shows who else has the document
+   open, and when the client has no local edits it pulls in remote saves, so viewers see changes live.
+5. **History and AI as safety nets.** Snapshots are throttled to at most one every 5 minutes (capped at
+   50 per document), and a restore saves the current state first, so it can be undone. AI runs only on the
+   server, only for users who can edit, and is rate-limited. User text is fenced as content in the prompt,
+   and each result is inserted as one undoable editor step.
+6. **Shipping a testable build.** It's deployed on Vercel with Neon, and seeded users make the sharing flow
    easy to test.
 
 ## Key decisions / tradeoffs
@@ -50,12 +59,15 @@ Postgres (Neon)   User · Document(content JSON) · DocumentShare(role)
 | Last-write-wins saves | Simple and predictable for one editor at a time | Two people editing at once can overwrite each other (see below) |
 | Sharing by email to existing users | Clear intent, simple UX | No invite for unknown emails |
 | Middleware only redirects; route handlers enforce auth | Defense in depth; middleware runs on edge and only verifies the JWT | — |
+| Optimistic concurrency + polling presence, not a CRDT | Works on serverless (no websockets) and prevents lost updates | Not character-level real-time co-editing |
+| Gemini over plain REST (no SDK), free tier | Reviewers pay nothing; one small dependency-free module | Free-tier quota; latency of ~1–2 s |
+| In-memory rate limiter | No extra infrastructure | Counts are per instance on serverless; Redis is the upgrade |
+| Baseline CSP with `'unsafe-inline'` scripts | Next.js inline bootstrap needs nonces otherwise | Weaker than a nonce-based CSP |
 
 ## Deliberately out of scope
 
-- Real-time co-editing, presence and cursors. This would need Yjs plus a websocket provider, which is too much for the timebox.
-- Conflict detection. Saves are last-write-wins. The next step would be optimistic concurrency: send `updatedAt`, and reject with 409 if it's stale.
-- Comments, suggestions, version history, export to PDF or Markdown.
+- Character-level real-time co-editing and live cursors. This needs Yjs plus a websocket provider; conflict detection and presence cover the main risk for now.
+- Comments and suggestion mode.
 - Real authentication (signup, password reset, OAuth), organisations, link sharing.
 - File attachments stored next to documents. Import converts the file and doesn't keep it.
 - Mobile polish beyond a responsive layout.
@@ -68,6 +80,9 @@ prisma/seed.ts                3 demo users + a shared welcome doc
 src/lib/access.ts             role resolution + permission matrix (pure, tested)
 src/lib/docs.ts               zod schemas, requireUserId, loadDocForAction
 src/lib/import.ts             txt/md/docx → TipTap JSON (tested)
+src/lib/collab.ts, versions.ts  conflict / presence / snapshot rules (tested)
+src/lib/ai.ts                 Gemini writing assistant (prompt fencing tested)
+src/lib/rate-limit.ts         sliding-window limiter (tested)
 src/lib/editor-extensions.ts  editor schema shared by client and server
 src/lib/session*.ts           signed-cookie session (edge-safe verify for middleware)
 src/lib/http.ts               handle() wrapper: HttpError/ZodError → JSON errors

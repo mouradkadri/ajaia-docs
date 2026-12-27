@@ -20,7 +20,7 @@ export const POST = handle(async (req: Request) => {
     throw err;
   }
   const doc = await prisma.document.create({
-    data: { title: parsed.title, content: parsed.content, ownerId: userId },
+    data: { title: parsed.title, content: parsed.content, ownerId: userId, lastEditedById: userId },
     select: { id: true, title: true },
   });
   return json(doc, 201);

@@ -36,6 +36,7 @@ export async function loadDocForAction(id: string, userId: string, action: Actio
     where: { id },
     include: {
       owner: { select: { id: true, name: true, email: true } },
+      lastEditedBy: { select: { id: true, name: true } },
       shares: { select: { userId: true, role: true } },
     },
   });
