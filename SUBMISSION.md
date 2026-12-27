@@ -73,7 +73,7 @@ decisions, and how AI supported the work. I'm happy to walk through it live on a
 - Tests: 38 unit tests, 9 Playwright browser tests that click through every flow, and two API smoke scripts (52 checks) run against localhost and the live deployment.
 
 **Beyond the brief**
-- **Collaboration:** optimistic concurrency, so a stale save gets a 409 conflict banner with *Load their version* or *Keep mine*, instead of silently overwriting. Presence avatars show who else has the document open. Content refreshes live when someone else saves.
+- **Collaboration:** optimistic concurrency, so a stale save gets a 409 conflict banner with *Use the saved version* or *Keep my edits*, instead of silently overwriting. Presence avatars show who else has the document open. Content refreshes live when someone else saves.
 - **AI writing assistant (Gemini):** improve, fix grammar, shorten, summarize and continue. It runs server-side, only for users who can edit, is rate-limited, and each change can be undone with Ctrl+Z.
 - **Version history:** automatic snapshots (at most one every 5 minutes), manual "Save version", preview, and restore. A restore first saves the current state as a version, so it can be undone. The UI shows "Last edited by".
 - **Export:** Markdown, HTML, and PDF through the browser's print dialog.

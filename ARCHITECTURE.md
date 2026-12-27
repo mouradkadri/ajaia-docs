@@ -37,8 +37,11 @@ Postgres (Neon)   User · Document(content JSON) · DocumentShare(role)
    editor can't render is dropped, so imports can never produce a document the editor can't open.
    Type and size (2 MB) are checked on both the client and the server.
 4. **Collaboration without silent data loss** (beyond the brief). Every content save carries the
-   `updatedAt` it was based on. If the server has moved on, it returns 409 with the current version,
-   and the UI asks the user to *Load their version* or *Keep mine*. A conditional `updateMany` closes
+   content `revision` number it was based on. Only content saves increment it, so a rename can't make
+   someone's next save look stale. (I first used `updatedAt`, and a browser test showed that renames
+   caused false conflicts.) If the server has moved on, it returns 409 with the current version and
+   who saved it, and the UI offers *Use the saved version* or *Keep my edits*. If the other save came
+   from the same person, the message says "in another tab or window" rather than naming them. A conditional `updateMany` closes
    the race between the check and the write. A 5 s presence heartbeat shows who else has the document
    open, and when the client has no local edits it pulls in remote saves, so viewers see changes live.
 5. **History and AI as safety nets.** Snapshots are throttled to at most one every 5 minutes (capped at

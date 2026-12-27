@@ -35,7 +35,7 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
 - **Access control:** enforced on the server for every request. A user with no access gets a 404.
 
 ### Beyond the brief
-- **Collaboration:** optimistic concurrency. A stale save returns 409 and the UI offers *Load their version* or *Keep mine*. Presence avatars come from a 5 s heartbeat, and the content refreshes live when others save.
+- **Collaboration:** optimistic concurrency. Each save carries a content revision number. A stale save returns 409 and the UI offers *Use the saved version* or *Keep my edits*. Presence avatars come from a 5 s heartbeat, and the content refreshes live when others save.
 - **AI writing assistant (Google Gemini):** improve, fix grammar, shorten, summarize and continue. It runs server-side with the key never sent to the browser, works only for editors, is rate-limited (20/min per user) and can be undone. If `GEMINI_API_KEY` isn't set, the menu hides itself.
 - **Version history:** automatic snapshots at most every 5 minutes while editing, manual "Save version", preview, and restore. Restore first saves the current state as a version, so it can be undone. The dashboard and editor show who edited last.
 - **More formatting:** checklists, highlight, links, text alignment.
