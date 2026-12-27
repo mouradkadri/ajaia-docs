@@ -9,9 +9,9 @@ export default async function Home() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-desk">
       <AppHeader user={user} />
-      <Dashboard />
+      <Dashboard userId={user.id} />
     </div>
   );
 }

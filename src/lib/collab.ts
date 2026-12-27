@@ -13,10 +13,23 @@ export function shouldSnapshot(lastVersionAt: Date | null | undefined, now = new
 }
 
 /**
- * A save is stale when the client's base version is older than what the server has.
- * Compared at millisecond precision (Postgres timestamp(3)).
+ * A content save is stale when the revision the client edited is not the server's
+ * current content revision. Renames don't bump the revision, so they never conflict
+ * with content edits. `undefined` means an explicit overwrite.
  */
-export function isStaleWrite(baseUpdatedAt: string | Date | undefined, serverUpdatedAt: Date) {
-  if (baseUpdatedAt === undefined) return false; // explicit overwrite
-  return new Date(baseUpdatedAt).getTime() !== serverUpdatedAt.getTime();
+export function isStaleWrite(baseRevision: number | undefined, serverRevision: number) {
+  if (baseRevision === undefined) return false;
+  return baseRevision !== serverRevision;
+}
+
+/** Conflict message, phrased for whoever made the newer change. */
+export function conflictMessage(lastEditor: { id: string; name: string } | null, userId: string) {
+  if (lastEditor?.id === userId) return "You changed this document in another tab or window";
+  return `${lastEditor?.name ?? "Someone"} edited this document since you loaded it`;
+}
+
+/** True when a ProseMirror doc has no text and no non-paragraph nodes (nothing worth snapshotting). */
+export function isEmptyDoc(content: unknown) {
+  const c = content as { content?: { type: string; content?: unknown[] }[] } | null;
+  return !c?.content?.some((n) => n.type !== "paragraph" || (n.content && n.content.length > 0));
 }

@@ -20,6 +20,7 @@ export default async function DocPage({ params }: { params: Promise<{ id: string
           title: doc.title,
           content: doc.content as object,
           updatedAt: doc.updatedAt.toISOString(),
+          revision: doc.revision,
           owner: doc.owner,
           lastEditedBy: doc.lastEditedBy,
           role,

@@ -2,8 +2,11 @@
 
 import { useEditorState, type Editor } from "@tiptap/react";
 
-/** Headings outline (click to jump) + live word count. */
-export function useDocStats(editor: Editor | null) {
+/**
+ * Headings + word count. Only call with a live editor: useEditorState captures the
+ * editor on first render, so mounting with null would freeze the snapshot.
+ */
+export function useDocStats(editor: Editor) {
   return useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -22,12 +25,22 @@ export function useDocStats(editor: Editor | null) {
   }) ?? { headings: [], words: 0, chars: 0 };
 }
 
-export function Outline({ editor, headings }: { editor: Editor; headings: { level: number; text: string; pos: number }[] }) {
+export function WordCount({ editor }: { editor: Editor }) {
+  const { words } = useDocStats(editor);
   return (
-    <nav aria-label="Document outline" className="no-print sticky top-32 hidden max-h-[calc(100vh-10rem)] w-52 shrink-0 overflow-y-auto xl:block">
-      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Outline</h2>
+    <span>
+      {words.toLocaleString()} {words === 1 ? "word" : "words"}, about {Math.max(1, Math.round(words / 220))} min to read
+    </span>
+  );
+}
+
+export function Outline({ editor }: { editor: Editor }) {
+  const { headings } = useDocStats(editor);
+  return (
+    <nav aria-label="Document outline" className="no-print sticky top-32 hidden max-h-[calc(100vh-10rem)] w-52 shrink-0 self-start overflow-y-auto xl:block">
+      <h2 className="mb-2 px-2 text-[13px] font-medium text-ink-soft">On this page</h2>
       {headings.length === 0 ? (
-        <p className="text-xs text-slate-400">Headings you add will appear here.</p>
+        <p className="text-xs text-ink-faint">Add headings and they will be listed here.</p>
       ) : (
         <ul className="space-y-0.5">
           {headings.map((h, i) => (
@@ -38,7 +51,7 @@ export function Outline({ editor, headings }: { editor: Editor; headings: { leve
                   const dom = editor.view.nodeDOM(h.pos) as HTMLElement | null;
                   dom?.scrollIntoView({ behavior: "smooth", block: "center" });
                 }}
-                className="block w-full truncate rounded px-2 py-1 text-left text-sm text-slate-600 hover:bg-white hover:text-slate-900"
+                className="block w-full truncate rounded px-2 py-1 text-left text-sm text-ink-soft hover:bg-paper hover:text-ink"
                 style={{ paddingLeft: `${(h.level - 1) * 12 + 8}px` }}
                 title={h.text}
               >

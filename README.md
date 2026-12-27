@@ -69,7 +69,9 @@ With a local Postgres you can set `DIRECT_URL` to the same value as `DATABASE_UR
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server |
-| `npm test` | 36 unit tests (Vitest): access policy matrix, import pipeline including a real .docx, conflict, presence and snapshot rules, rate limiter, AI prompt handling |
+| `npm test` | 38 unit tests (Vitest): access policy matrix, import pipeline including a real .docx, conflict, presence and snapshot rules, rate limiter, AI prompt handling |
+| `npm run e2e` | 9 Playwright browser tests of every flow (run `npm run build` first; it uses your local Chrome) |
+| `npm run showcase` | Drives the app to regenerate `screenshots/` and the demo recording |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
 | `npm run build` | Production build (`prisma generate && next build`) |
 | `npm run db:migrate` | Create a new migration in development |

@@ -12,9 +12,13 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "e2e": "playwright test core extras",
+    "showcase": "node -e \"process.env.SHOWCASE=1;require('child_process').execSync('npx playwright test showcase',{stdio:'inherit',env:process.env})\""
   },
   "dependencies": {
+    "@fontsource-variable/source-serif-4": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "@prisma/client": "^6.19.3",
     "@tiptap/extension-highlight": "^3.35.3",
     "@tiptap/extension-list": "^3.35.3",
@@ -38,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.20.8",

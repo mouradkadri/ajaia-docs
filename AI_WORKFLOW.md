@@ -47,7 +47,12 @@
 - **API smoke scripts (52 checks)** with curl as three users, run against localhost and the live deployment.
   They cover auth, CRUD, validation, sharing (403 and 404 paths), import, stale-save 409s, presence, versions and
   restore, AI permissions, and security headers.
-- **Automated tests (Vitest, 36 tests):** conflict, presence and snapshot rules, the rate limiter and AI prompt handling, plus the full permission matrix for owner, editor, viewer and stranger;
+- **Browser tests (Playwright, 9 tests).** These found four bugs that the unit and API tests couldn't see. The
+  toolbar stayed empty until the first keystroke, because TipTap's `useEditorState` captured a `null` editor. With
+  Version history open, typing lost focus after one character, because an effect re-ran on every render. Renaming
+  while edits were unsaved caused a false conflict, which led me to the content revision number. A deleted
+  document returned 500 instead of 404 from the presence endpoint.
+- **Automated tests (Vitest, 38 tests):** conflict, presence and snapshot rules, the rate limiter and AI prompt handling, plus the full permission matrix for owner, editor, viewer and stranger;
   Markdown → headings, marks and lists; a real `.docx` fixture → headings, bold, italic, underline and lists; raw HTML in
   `.txt` stays literal text; unsupported, empty, oversized and corrupt files are rejected.
 - **Static checks:** `tsc --noEmit`, ESLint and `next build` are clean.

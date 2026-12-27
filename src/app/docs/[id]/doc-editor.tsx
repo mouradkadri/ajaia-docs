@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Placeholder } from "@tiptap/extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,23 +14,23 @@ import { Toolbar } from "./toolbar";
 import { ShareDialog } from "./share-dialog";
 import { HistoryPanel } from "./history-panel";
 import { ExportMenu } from "./export-menu";
-import { Outline, useDocStats } from "./outline";
+import { Outline, WordCount } from "./outline";
 
 type Role = "owner" | "editor" | "viewer";
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 type Person = { id: string; name: string; email?: string };
+type Remote = { content: object; title: string; updatedAt: string; revision: number; lastEditedBy?: Person | null };
 
 export interface EditorDoc {
   id: string;
   title: string;
   content: object;
   updatedAt: string;
+  revision: number;
   owner: { id: string; name: string; email: string };
   lastEditedBy: { id: string; name: string } | null;
   role: Role;
 }
-
-type Conflict = { content: object; title: string; updatedAt: string; lastEditedBy: Person | null };
 
 const AUTOSAVE_MS = 800;
 const HEARTBEAT_MS = 5000;
@@ -43,15 +44,16 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<Date>(new Date(doc.updatedAt));
   const [lastEditedBy, setLastEditedBy] = useState<Person | null>(doc.lastEditedBy);
-  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [conflict, setConflict] = useState<(Remote & { message: string }) | null>(null);
   const [present, setPresent] = useState<Person[]>([]);
   const [panel, setPanel] = useState<null | "share" | "history">(null);
+  const [gone, setGone] = useState(false);
 
-  // Autosave machinery: one request in flight; edits during a save trigger another.
+  // Autosave: one request in flight; edits made during a save trigger another.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const pending = useRef(false);
-  const base = useRef(doc.updatedAt); // server version our edits are based on
+  const revision = useRef(doc.revision); // content revision our edits are based on
   const stateRef = useRef<SaveState>("saved");
   const getJSON = useRef<() => object>(() => doc.content);
 
@@ -71,20 +73,22 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
       setState("saving");
       const run = (async () => {
         try {
-          const res = await api<{ updatedAt: string }>(`/api/documents/${doc.id}`, {
+          const res = await api<{ updatedAt: string; revision: number }>(`/api/documents/${doc.id}`, {
             method: "PATCH",
-            json: { content: getJSON.current(), ...(opts.force ? {} : { baseUpdatedAt: base.current }) },
+            json: { content: getJSON.current(), ...(opts.force ? {} : { baseRevision: revision.current }) },
           });
-          base.current = res.updatedAt;
+          revision.current = res.revision;
           setLastSaved(new Date(res.updatedAt));
           setLastEditedBy({ id: user.id, name: user.name });
           setSaveError(null);
           setConflict(null);
           setState(pending.current ? "dirty" : "saved");
         } catch (e) {
-          if (e instanceof ApiError && e.status === 409) {
-            setConflict((e.data.current as Conflict) ?? null);
+          if (e instanceof ApiError && e.status === 409 && e.data.current) {
+            setConflict({ ...(e.data.current as Remote), message: e.message });
             setState("conflict");
+          } else if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+            setGone(true);
           } else {
             setSaveError((e as Error).message);
             setState("error");
@@ -116,7 +120,7 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
   const editor = useEditor({
     extensions: [
       ...baseExtensions,
-      Placeholder.configure({ placeholder: canEdit ? "Start writing… (select text and use ✨ AI to rewrite)" : "This document is empty." }),
+      Placeholder.configure({ placeholder: canEdit ? "Start writing, or select text and use AI assist to rework it." : "This document is empty." }),
     ],
     content: doc.content,
     editable: canEdit,
@@ -124,7 +128,6 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
     editorProps: { attributes: { class: "doc-content", "aria-label": "Document content", role: "textbox", "aria-multiline": "true" } },
     onUpdate: () => scheduleSave(),
   });
-  const stats = useDocStats(editor);
 
   useEffect(() => {
     if (editor) getJSON.current = () => editor.getJSON();
@@ -132,49 +135,45 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
 
   /** Replace local content with a server version without triggering autosave. */
   const applyRemote = useCallback(
-    (remote: { content: object; title: string; updatedAt: string }) => {
+    (remote: Remote) => {
       if (!editor) return;
       const { from, to } = editor.state.selection;
       editor.commands.setContent(remote.content, { emitUpdate: false });
       const max = editor.state.doc.content.size;
       editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) });
-      base.current = remote.updatedAt;
+      revision.current = remote.revision;
       setLastSaved(new Date(remote.updatedAt));
       setSavedTitle(remote.title);
       setTitle(remote.title);
+      if (remote.lastEditedBy !== undefined) setLastEditedBy(remote.lastEditedBy);
     },
     [editor],
   );
 
-  // Presence heartbeat + live refresh when someone else saved and we have no local edits.
+  // Presence heartbeat; also pulls in other people's saves while we have no local edits.
   useEffect(() => {
     if (!editor) return;
     let stopped = false;
     async function beat() {
       try {
-        const r = await api<{ users: Person[]; updatedAt: string; lastEditedBy: Person | null }>(
-          `/api/documents/${doc.id}/presence`,
-          { method: "POST" },
-        );
+        const r = await api<{ users: Person[]; revision: number; updatedAt: string }>(`/api/documents/${doc.id}/presence`, {
+          method: "POST",
+        });
         if (stopped) return;
         setPresent(r.users);
-        const remoteNewer = new Date(r.updatedAt).getTime() > new Date(base.current).getTime();
-        if (remoteNewer && stateRef.current === "saved" && !inFlight.current) {
-          const fresh = await api<{ content: object; title: string; updatedAt: string; lastEditedBy: Person | null }>(
-            `/api/documents/${doc.id}`,
-          );
+        if (r.revision > revision.current && stateRef.current === "saved" && !inFlight.current) {
+          const fresh = await api<Remote>(`/api/documents/${doc.id}`);
           if (stopped || stateRef.current !== "saved") return;
           applyRemote(fresh);
-          setLastEditedBy(fresh.lastEditedBy);
           if (fresh.lastEditedBy && fresh.lastEditedBy.id !== user.id) toast(`Updated with ${fresh.lastEditedBy.name}'s changes`);
         }
-      } catch {
-        /* transient; next beat retries */
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) setGone(true);
       }
     }
     beat();
     const iv = setInterval(() => document.visibilityState === "visible" && beat(), HEARTBEAT_MS);
-    const leave = () => fetch(`/api/documents/${doc.id}/presence`, { method: "DELETE", keepalive: true });
+    const leave = () => fetch(`/api/documents/${doc.id}/presence`, { method: "DELETE", keepalive: true }).catch(() => {});
     window.addEventListener("pagehide", leave);
     return () => {
       stopped = true;
@@ -187,12 +186,12 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
   // Warn before leaving with unsaved changes; Ctrl/Cmd+S saves now.
   useEffect(() => {
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (stateRef.current !== "saved") e.preventDefault();
+      if (stateRef.current !== "saved" && !gone) e.preventDefault();
     };
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (canEdit) flushSave().then(() => stateRef.current === "saved" && toast("Saved", "success"));
+        if (canEdit) flushSave().then(() => stateRef.current === "saved" && toast("Saved"));
       }
     };
     window.addEventListener("beforeunload", beforeUnload);
@@ -201,25 +200,20 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("keydown", onKey);
     };
-  }, [flushSave, canEdit, toast]);
+  }, [flushSave, canEdit, toast, gone]);
 
   async function commitTitle() {
     const next = title.trim();
     if (next === savedTitle) return setTitle(savedTitle);
     if (!next) {
-      toast("Title cannot be empty", "error");
+      toast("A document needs a title. The previous title was kept.", "error");
       return setTitle(savedTitle);
     }
     try {
-      const res = await api<{ title: string; updatedAt: string }>(`/api/documents/${doc.id}`, {
-        method: "PATCH",
-        json: { title: next },
-      });
+      const res = await api<{ title: string; updatedAt: string }>(`/api/documents/${doc.id}`, { method: "PATCH", json: { title: next } });
       setSavedTitle(res.title);
       setTitle(res.title);
-      // A rename bumps updatedAt; content edits are unaffected, so advance base if we were in sync.
-      if (stateRef.current === "saved") base.current = res.updatedAt;
-      setLastSaved(new Date(res.updatedAt));
+      toast("Renamed");
     } catch (e) {
       toast((e as Error).message, "error");
       setTitle(savedTitle);
@@ -227,13 +221,25 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
   }
 
   useEffect(() => {
-    document.title = `${savedTitle} — Ajaia Docs`;
+    document.title = `${savedTitle} | Ajaia Docs`;
   }, [savedTitle]);
 
+  if (gone) {
+    return (
+      <main id="main" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-desk px-4 text-center">
+        <h1 className="font-serif text-[26px] font-semibold text-ink">This document is no longer available</h1>
+        <p className="max-w-md text-ink-soft">It was deleted, or the owner removed your access while you had it open.</p>
+        <Link href="/" className="mt-2 rounded bg-accent px-3.5 py-2 font-medium text-white hover:bg-accent-strong">
+          Back to documents
+        </Link>
+      </main>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="min-h-screen bg-desk">
       <AppHeader user={user}>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -248,7 +254,8 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
             readOnly={!canEdit}
             maxLength={200}
             aria-label="Document title"
-            className="min-w-0 max-w-md flex-1 truncate rounded px-2 py-1 text-base font-medium text-slate-900 outline-none hover:bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-200 read-only:hover:bg-transparent"
+            title={canEdit ? "Click to rename" : undefined}
+            className="min-w-0 max-w-md flex-1 truncate rounded border border-transparent px-2 py-1 font-serif text-[18px] font-semibold text-ink outline-none hover:border-rule focus:border-accent read-only:hover:border-transparent"
           />
           <RoleBadge role={doc.role} />
           <SaveIndicator state={saveState} lastSaved={lastSaved} canEdit={canEdit} onRetry={() => save()} />
@@ -258,32 +265,29 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
         <button
           onClick={() => setPanel(panel === "history" ? null : "history")}
           aria-pressed={panel === "history"}
-          className="rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+          className={`rounded px-2.5 py-1.5 text-[13px] hover:bg-desk ${panel === "history" ? "bg-desk text-ink" : "text-ink-soft"}`}
         >
-          History
+          Version history
         </button>
         {doc.role === "owner" && (
-          <button
-            onClick={() => setPanel("share")}
-            className="rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-          >
+          <button onClick={() => setPanel("share")} className="rounded bg-accent px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-accent-strong">
             Share
           </button>
         )}
       </AppHeader>
 
       {canEdit ? (
-        <Toolbar editor={editor} docId={doc.id} />
+        editor ? <Toolbar editor={editor} docId={doc.id} /> : <div className="sticky top-14 z-10 h-[41px] border-b border-rule bg-paper" />
       ) : (
-        <div className="no-print sticky top-14 z-10 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-800">
-          View only — {doc.owner.name} shared this document with you as a viewer. It updates live as others edit.
+        <div className="no-print sticky top-14 z-10 border-b border-rule bg-hl-soft px-4 py-2 text-center text-[13px] text-ink">
+          {doc.owner.name} gave you view access. You&apos;ll see their edits as they save.
         </div>
       )}
 
       {conflict && (
-        <div role="alert" className="no-print mx-auto mt-3 flex max-w-[816px] flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <div role="alert" className="no-print mx-auto mt-4 flex max-w-[860px] flex-wrap items-center gap-3 border-l-4 border-hl bg-paper px-4 py-3 text-ink shadow-sm">
           <span className="flex-1">
-            <strong>{conflict.lastEditedBy?.name ?? "Someone"}</strong> saved changes while you were editing. Your latest edits are not saved yet.
+            <strong className="font-semibold">{conflict.message}.</strong> Your latest edits haven&apos;t been saved.
           </span>
           <button
             onClick={() => {
@@ -291,54 +295,52 @@ export function DocEditor({ user, doc }: { user: { id: string; name: string; ema
               setConflict(null);
               setState("saved");
             }}
-            className="rounded border border-amber-400 bg-white px-2 py-1 font-medium hover:bg-amber-100"
+            className="rounded border border-rule px-2.5 py-1 font-medium hover:bg-desk"
           >
-            Load their version
+            Use the saved version
           </button>
-          <button onClick={() => save({ force: true })} className="rounded bg-amber-600 px-2 py-1 font-medium text-white hover:bg-amber-700">
-            Keep mine (overwrite)
+          <button onClick={() => save({ force: true })} className="rounded bg-ink px-2.5 py-1 font-medium text-white hover:bg-ink-soft">
+            Keep my edits
           </button>
         </div>
       )}
 
       {saveError && saveState === "error" && (
-        <div role="alert" className="no-print mx-auto mt-3 max-w-[816px] rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Couldn&apos;t save: {saveError}.{" "}
-          <button onClick={() => save()} className="font-medium underline">Retry</button>
+        <div role="alert" className="no-print mx-auto mt-4 max-w-[860px] border-l-4 border-danger bg-paper px-4 py-3 text-danger shadow-sm">
+          Your last edits aren&apos;t saved: {saveError}.{" "}
+          <button onClick={() => save()} className="font-medium underline">Try again</button>
         </div>
       )}
 
-      <div className="flex justify-center gap-6 px-4 py-8">
-        {editor && <Outline editor={editor} headings={stats.headings} />}
-        <main id="main" className="w-full max-w-[816px]">
-          <div className="print-page min-h-[1056px] rounded-sm bg-white px-8 py-10 shadow-sm ring-1 ring-slate-200 sm:px-16 sm:py-14">
-            {editor ? <EditorContent editor={editor} /> : <p className="text-slate-400">Loading editor…</p>}
+      <div className="flex justify-center gap-8 px-4 py-10">
+        {editor ? <Outline editor={editor} /> : <div className="hidden w-52 shrink-0 xl:block" />}
+        <main id="main" className="w-full max-w-[860px]">
+          <div className="sheet min-h-[1056px] px-6 py-12 sm:px-16 sm:py-16">
+            {editor ? <EditorContent editor={editor} /> : <p className="text-ink-faint">Opening document…</p>}
           </div>
-          <p className="no-print mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+          <div className="no-print mt-3 flex flex-wrap justify-between gap-x-6 gap-y-1 px-1 text-[12px] text-ink-faint">
             <span>
-              Owner: {doc.owner.name}
-              {lastEditedBy && <> · Last edited by {lastEditedBy.id === user.id ? "you" : lastEditedBy.name}</>}
+              Owned by {doc.owner.id === user.id ? "you" : doc.owner.name}
+              {lastEditedBy && `, last edited by ${lastEditedBy.id === user.id ? "you" : lastEditedBy.name}`}
             </span>
-            <span aria-live="off">
-              {stats.words.toLocaleString()} words · {stats.chars.toLocaleString()} characters · {Math.max(1, Math.round(stats.words / 220))} min read
-            </span>
-          </p>
+            {editor && <WordCount editor={editor} />}
+          </div>
         </main>
         <div className="hidden w-52 shrink-0 xl:block" aria-hidden />
       </div>
 
-      {panel === "share" && <ShareDialog docId={doc.id} ownerEmail={doc.owner.email} onClose={() => setPanel(null)} />}
+      {panel === "share" && <ShareDialog docId={doc.id} ownerEmail={doc.owner.email} ownerName={doc.owner.name} onClose={() => setPanel(null)} />}
       {panel === "history" && (
         <HistoryPanel
           docId={doc.id}
           canEdit={canEdit}
+          current={{ updatedAt: lastSaved.toISOString(), lastEditedBy: lastEditedBy?.id === user.id ? "you" : lastEditedBy?.name ?? null }}
           onClose={() => setPanel(null)}
           flushSave={flushSave}
           onRestored={(d) => {
-            applyRemote(d);
+            applyRemote({ ...d, lastEditedBy: { id: user.id, name: user.name } });
             setConflict(null);
             setState("saved");
-            setLastEditedBy({ id: user.id, name: user.name });
           }}
         />
       )}
@@ -350,50 +352,32 @@ function PresenceStack({ users }: { users: Person[] }) {
   if (users.length === 0) return null;
   const names = users.map((u) => u.name).join(", ");
   return (
-    <div className="no-print flex items-center" title={`Also here: ${names}`} aria-label={`Also viewing: ${names}`}>
-      <span className="relative mr-1.5 flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-      </span>
-      <div className="flex -space-x-2">
+    <div className="no-print flex items-center gap-2" aria-label={`Also here now: ${names}`} title={`Also here now: ${names}`}>
+      <div className="flex -space-x-1.5">
         {users.slice(0, 4).map((u) => (
-          <span key={u.id} className="rounded-full ring-2 ring-white">
-            <Avatar name={u.name} />
-          </span>
+          <Avatar key={u.id} name={u.name} ring />
         ))}
       </div>
+      {users.length > 4 && <span className="text-[12px] text-ink-faint">+{users.length - 4}</span>}
     </div>
   );
 }
 
-function SaveIndicator({
-  state,
-  lastSaved,
-  canEdit,
-  onRetry,
-}: {
-  state: SaveState;
-  lastSaved: Date;
-  canEdit: boolean;
-  onRetry: () => void;
-}) {
+function SaveIndicator({ state, lastSaved, canEdit, onRetry }: { state: SaveState; lastSaved: Date; canEdit: boolean; onRetry: () => void }) {
   if (!canEdit) return null;
   const text = {
-    saved: `Saved ${lastSaved.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-    dirty: "Unsaved changes",
+    saved: `Saved at ${lastSaved.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+    dirty: "Editing…",
     saving: "Saving…",
-    error: "Save failed",
-    conflict: "Edit conflict",
+    error: "Not saved",
+    conflict: "Not saved",
   }[state];
   return (
-    <span
-      className={`hidden whitespace-nowrap text-xs sm:inline ${state === "error" || state === "conflict" ? "text-red-600" : "text-slate-500"}`}
-      aria-live="polite"
-    >
+    <span className={`hidden whitespace-nowrap text-[12px] sm:inline ${state === "error" || state === "conflict" ? "text-danger" : "text-ink-faint"}`} aria-live="polite">
       {text}
       {state === "error" && (
         <button onClick={onRetry} className="ml-1 underline">
-          retry
+          Try again
         </button>
       )}
     </span>

@@ -46,7 +46,7 @@ export function ExportMenu({ editor, title }: { editor: Editor; title: string })
           `<!doctype html><meta charset="utf-8"><title>${title.replace(/</g, "&lt;")}</title><body style="font-family:system-ui;max-width:720px;margin:40px auto;line-height:1.6">${editor.getHTML()}</body>`,
         ),
     },
-    { label: "PDF (print)", run: () => window.print() },
+    { label: "PDF (via print dialog)", run: () => window.print() },
   ];
 
   return (
@@ -55,12 +55,12 @@ export function ExportMenu({ editor, title }: { editor: Editor; title: string })
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="rounded-md px-2.5 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+        className="rounded px-2.5 py-1.5 text-[13px] text-ink-soft hover:bg-desk"
       >
-        Export ▾
+        Download
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-9 z-30 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-9 z-30 w-44 rounded border border-rule bg-paper py-1 shadow-lg">
           {items.map((i) => (
             <button
               key={i.label}
@@ -69,7 +69,7 @@ export function ExportMenu({ editor, title }: { editor: Editor; title: string })
                 setOpen(false);
                 i.run();
               }}
-              className="block w-full px-3 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+              className="block w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-desk"
             >
               {i.label}
             </button>

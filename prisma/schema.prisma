@@ -26,6 +26,8 @@ model Document {
   title          String             @default("Untitled document")
   /// TipTap / ProseMirror JSON document
   content        Json
+  /// Incremented on every content change; used for optimistic concurrency (renames do not bump it).
+  revision       Int                @default(0)
   ownerId        String
   owner          User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   lastEditedById String?

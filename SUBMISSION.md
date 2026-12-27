@@ -30,7 +30,34 @@ conflicting save shows the conflict banner.
 | `samples/` | `proposal.docx`, `meeting-notes.md`, `plain-notes.txt` for testing import |
 | `src/`, `prisma/` | Application source, database schema and migrations, seed script |
 | `src/lib/*.test.ts` | Unit tests (Vitest) |
+| `e2e/` | Playwright browser tests (`npm run e2e`) and the showcase script for screenshots and video |
 | `.github/workflows/ci.yml` | CI: typecheck, lint, test, build |
+
+## Requirements checklist (brief → where it's proven)
+
+| Brief requirement | Status | Evidence |
+|---|---|---|
+| Create, rename, edit in browser, save and reopen | ✅ | e2e `create, rename, format, autosave and reopen keeps formatting` |
+| Bold, italic, underline, headings, bulleted and numbered lists | ✅ | same e2e test checks `h2`, `strong`, `em`, `u`, `ul`, `ol` after a reload |
+| File upload into the workflow, with supported types stated | ✅ | e2e `import .docx, .md and .txt; reject unsupported files`; types listed in the UI and README |
+| Owner, granting access, owned vs. shared distinction | ✅ | e2e `sharing: viewer is read-only, upgrade to editor, revoke, strangers get not-found` |
+| Persistence of documents, formatting and shares | ✅ | Postgres (Neon); the reload checks in the e2e tests; smoke scripts against the live URL |
+| Setup and run instructions | ✅ | README.md |
+| Live deployment | ✅ | https://ajaia-docs-seven-topaz.vercel.app |
+| Validation and error handling | ✅ | zod on every route; unit tests; smoke checks for 400/401/403/404/409 |
+| At least one meaningful automated test | ✅ | 38 unit tests, 9 Playwright browser tests, 52 API smoke checks |
+| Architecture note | ✅ | ARCHITECTURE.md |
+| AI workflow note | ✅ | AI_WORKFLOW.md |
+| Walkthrough video | ✅ | VIDEO_URL.txt (captioned; see note below) |
+| Stretch: role-based permissions | ✅ | Editor and Viewer roles in the e2e sharing test |
+| Stretch: version history | ✅ | e2e `version history: save, preview, restore, and restore is undoable` |
+| Stretch: export to Markdown or PDF | ✅ | e2e `checklist, highlight, outline, word count and Markdown export`; PDF through the print dialog |
+| Stretch: real-time collaboration indicators | ✅ | e2e `collaboration: presence, live updates, and conflicts instead of silent overwrites` |
+
+**About the video:** I recorded it as a captioned screen walkthrough rather than a voice-over, because I
+couldn't record audio where I was. The footage is the real app on real data, driven by a Playwright script
+(`e2e/showcase.spec.ts`). The captions cover the main flow, what works, what I deprioritised, the key
+decisions, and how AI supported the work. I'm happy to walk through it live on a call.
 
 ## Status
 
@@ -43,7 +70,7 @@ conflicting save shows the conflict banner.
 - Sharing: an owner shares by email as **Editor** or **Viewer**, and can change the role or revoke access. The dashboard has separate **My documents** and **Shared with me** tabs and role badges. Access is enforced on the server, and users without access get a 404.
 - Persistence in Postgres (Neon). Formatting is stored losslessly as TipTap JSON.
 - Validation with zod on every endpoint, with clear error messages in the UI.
-- Tests: 36 unit tests, plus two API smoke scripts (52 checks) run against localhost and the live deployment.
+- Tests: 38 unit tests, 9 Playwright browser tests that click through every flow, and two API smoke scripts (52 checks) run against localhost and the live deployment.
 
 **Beyond the brief**
 - **Collaboration:** optimistic concurrency, so a stale save gets a 409 conflict banner with *Load their version* or *Keep mine*, instead of silently overwriting. Presence avatars show who else has the document open. Content refreshes live when someone else saves.
@@ -63,6 +90,6 @@ conflicting save shows the conflict banner.
 ### What I'd build next with another 2–4 hours
 1. Real-time co-editing with Yjs and a hosted provider (Liveblocks or PartyKit), including live cursors.
 2. Comments anchored to text ranges, with resolve and reopen.
-3. Playwright end-to-end tests of the sharing and conflict flows, run in CI against a branch database.
+3. Run the Playwright suite in CI against a Neon branch database. It runs locally today.
 4. A shared rate-limit store (Upstash Redis) and audit logging.
 5. Import into an existing document, and keeping the original file as an attachment.

@@ -15,8 +15,8 @@ export const POST = handle(async (_req: Request, { params }: Ctx) => {
   await createSnapshot(doc, userId, "before-restore");
   const updated = await prisma.document.update({
     where: { id },
-    data: { content: version.content ?? {}, title: version.title, lastEditedById: userId },
-    select: { id: true, title: true, content: true, updatedAt: true },
+    data: { content: version.content ?? {}, title: version.title, lastEditedById: userId, revision: { increment: 1 } },
+    select: { id: true, title: true, content: true, updatedAt: true, revision: true },
   });
   return json(updated);
 });

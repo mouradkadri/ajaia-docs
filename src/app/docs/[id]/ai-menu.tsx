@@ -7,11 +7,11 @@ import { api } from "@/lib/api-client";
 import { useToast } from "@/components/toast";
 
 const ACTIONS = [
-  { id: "improve", label: "Improve writing", hint: "selection" },
-  { id: "fix-grammar", label: "Fix spelling & grammar", hint: "selection" },
-  { id: "shorten", label: "Make shorter", hint: "selection" },
-  { id: "summarize", label: "Summarize", hint: "selection or whole doc" },
-  { id: "continue", label: "Continue writing", hint: "from cursor" },
+  { id: "improve", label: "Improve writing", hint: "Rewrites the selected text" },
+  { id: "fix-grammar", label: "Fix spelling and grammar", hint: "Corrects the selected text" },
+  { id: "shorten", label: "Make shorter", hint: "Tightens the selected text" },
+  { id: "summarize", label: "Summarize", hint: "Adds a summary of the selection, or of the whole document" },
+  { id: "continue", label: "Continue writing", hint: "Writes on from the cursor" },
 ] as const;
 
 type ActionId = (typeof ACTIONS)[number]["id"];
@@ -66,7 +66,7 @@ export function AiMenu({ editor, docId }: { editor: Editor; docId: string }) {
       } else {
         chain.insertContentAt({ from, to }, html).run();
       }
-      toast("AI edit applied — Ctrl+Z to undo", "success");
+      toast("Done. Press Ctrl+Z to undo.");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -83,25 +83,25 @@ export function AiMenu({ editor, docId }: { editor: Editor; docId: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy !== null}
-        className="flex h-8 items-center gap-1 rounded bg-violet-50 px-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-60"
+        className="flex h-8 items-center gap-1 rounded px-2 text-sm font-medium text-accent hover:bg-accent-wash disabled:opacity-60"
       >
-        {busy ? <span className="animate-pulse">✨ Thinking…</span> : <>✨ AI</>}
+        {busy ? <span className="animate-pulse">Writing…</span> : <>AI assist</>}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-9 z-30 w-60 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-9 z-30 w-60 rounded border border-rule bg-paper py-1 shadow-lg">
           {ACTIONS.map((a) => (
             <button
               key={a.id}
               role="menuitem"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => run(a.id)}
-              className="flex w-full flex-col items-start px-3 py-1.5 text-left hover:bg-slate-50"
+              className="flex w-full flex-col items-start px-3 py-1.5 text-left hover:bg-desk"
             >
-              <span className="text-sm text-slate-800">{a.label}</span>
-              <span className="text-xs text-slate-400">{a.hint}</span>
+              <span className="text-sm text-ink">{a.label}</span>
+              <span className="text-xs text-ink-faint">{a.hint}</span>
             </button>
           ))}
-          <p className="border-t border-slate-100 px-3 pt-1.5 text-[11px] text-slate-400">Powered by Gemini · review AI output before sharing</p>
+          <p className="border-t border-rule px-3 pb-1 pt-1.5 text-[11px] leading-snug text-ink-faint">Uses Google Gemini. Check the result before you share it; Ctrl+Z undoes it.</p>
         </div>
       )}
     </div>
