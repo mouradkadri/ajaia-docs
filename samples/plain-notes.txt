@@ -1,0 +1,6 @@
+Release checklist
+
+Run the test suite before every deploy.
+Check the migration status on the database.
+
+Announce the release in the team channel.

@@ -1,7 +1,9 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT } from "jose";
 import { cookies } from "next/headers";
 
-export const SESSION_COOKIE = "ajaia_session";
+import { SESSION_COOKIE, verifySession } from "./session-edge";
+
+export { SESSION_COOKIE, verifySession };
 const MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
 function secret() {
@@ -16,16 +18,6 @@ export async function signSession(userId: string): Promise<string> {
     .setIssuedAt()
     .setExpirationTime(`${MAX_AGE}s`)
     .sign(secret());
-}
-
-export async function verifySession(token: string | undefined): Promise<string | null> {
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, secret());
-    return typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
 }
 
 export async function setSessionCookie(userId: string) {

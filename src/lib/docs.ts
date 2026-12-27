@@ -1,17 +1,19 @@
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { getSessionUserId } from "./session";
 import { HttpError } from "./http";
 import { can, resolveRole, type Action } from "./access";
 
-export const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
+export const EMPTY_DOC: Prisma.InputJsonObject = { type: "doc", content: [{ type: "paragraph" }] };
 
 const MAX_CONTENT_BYTES = 1_000_000;
 
 export const tiptapDocSchema = z
   .object({ type: z.literal("doc"), content: z.array(z.record(z.string(), z.unknown())).optional() })
   .passthrough()
-  .refine((d) => JSON.stringify(d).length <= MAX_CONTENT_BYTES, "document is too large (max ~1 MB)");
+  .refine((d) => JSON.stringify(d).length <= MAX_CONTENT_BYTES, "document is too large (max ~1 MB)")
+  .transform((d) => d as Prisma.InputJsonObject);
 
 export const titleSchema = z
   .string()

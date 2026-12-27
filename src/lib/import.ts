@@ -1,4 +1,4 @@
-import { generateJSON } from "@tiptap/html";
+import { generateJSON } from "@tiptap/html/server";
 import { marked } from "marked";
 import mammoth from "mammoth";
 import { baseExtensions } from "./editor-extensions";
@@ -45,7 +45,10 @@ export async function fileToHtml(kind: ImportKind, data: Buffer): Promise<string
       return marked.parse(data.toString("utf8"), { async: false, gfm: true }) as string;
     case "docx": {
       try {
-        const { value } = await mammoth.convertToHtml({ buffer: data });
+        const { value } = await mammoth.convertToHtml(
+          { buffer: data },
+          { styleMap: ["u => u"] }, // mammoth drops underline unless mapped explicitly
+        );
         return value;
       } catch {
         throw new ImportError("Could not read this .docx file — is it a valid Word document?");
